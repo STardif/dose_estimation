@@ -93,3 +93,16 @@ sf/yb.nff
 sf/zn.nff
 sf/zr.nff
 .ipynb_checkpoints/
+dose estimation-INSTABAT_20220222.ipynb
+dose estimation-BIGMAP_BM02.ipynb
+dose estimation-Wragg.ipynb
+dose estimation-DR.ipynb
+__pycache__/dose_estimation.cpython-39.pyc
+.gitignore
+nist_scraper.py
+__pycache__/nist_scraper.cpython-312.pyc
+.DS_Store
+BeamDamage_Calculator_240725_Stefan_Seidlmayer_revSTardif.xlsx
+dose_estimation_notebook_as_python_file_STS.py
+
+__pycache__/
