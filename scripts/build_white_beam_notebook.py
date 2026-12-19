@@ -191,6 +191,66 @@ ax.set(xlabel="photon energy (keV)", ylabel="deposited power (µW keV$^{-1}$ µm
        title="Nb14W3O44, fitted flux, 40°")
 ax.legend(); plt.show()"""))
 
+cells.append(md(r"""### 5e. Operando cell: glassy carbon window / electrolyte + binder / niobate particle
+
+Same description as in the monochromatic notebook (`Layer` = solid + liquid filling its porosity, stacking in
+downstream order), with the BM32 white beam. Assumptions to adapt: electrolyte C3H6O3 at 1.15 g/cm³ (as in the
+monochromatic example), binder PVDF (C2H2F2, 1.78 g/cm³) occupying 10 % of the 200 µm layer (porosity 0.9),
+Nb14W3O44 at 5.04 g/cm³ (from the unit cell, §5c), glassy carbon at 1.42 g/cm³. The layers are parallel and
+crossed at the LaueMAX incidence of 40°; set `incidence_deg=90` for normal incidence."""))
+cells.append(code(r"""#-------------------------------------------------------------------------------------------------
+# X-RAY BEAM
+# BM32 white beam at 200 mA: 'fitted' (lower estimate) or 'nominal' (upper estimate)
+# beam_width_um, beam_height_um in um (rectangular = uniform over that size); exposure in s
+xr_wb = bm32_beam("fitted", exposure=1.0, shape="rectangular", beam_width_um=0.5, beam_height_um=0.5)
+#-------------------------------------------------------------------------------------------------
+# WINDOW
+# WBLayer(name, solidMaterial, liquidMaterial, thickness in mm, porosity)
+# WBMaterial(formula, density in g/cm3, name)
+window = WBLayer(name = "glassy carbon window",
+                 solidMaterial = WBMaterial("C", 1.42, "glassy carbon"),
+                 liquidMaterial = None,
+                 thickness = 1.0,
+                 porosity = 0.0)
+#-------------------------------------------------------------------------------------------------
+# ELECTROLYTE + BINDER
+electrolyte_binder = WBLayer(name = "electrolyte + binder",
+                             solidMaterial = WBMaterial("C2H2F2", 1.78, "PVDF binder"),
+                             liquidMaterial = WBMaterial("C3H6O3", 1.15, "electrolyte"),
+                             thickness = 0.200,
+                             porosity = 0.90)
+#-------------------------------------------------------------------------------------------------
+# SINGLE NIOBATE PARTICLE
+niobate_particle = WBLayer(name = "Nb14W3O44 particle",
+                           solidMaterial = WBMaterial("Nb14W3O44", 5.04, "Nb14W3O44"),
+                           liquidMaterial = None,
+                           thickness = 0.005,
+                           porosity = 0.0)
+#-------------------------------------------------------------------------------------------------
+# BUILD THE CELL (in downstream order, i.e. first the component where the beam enters)
+operando_cell = WBStacking([window, electrolyte_binder, niobate_particle], incidence_deg=40)
+#-------------------------------------------------------------------------------------------------
+# COMPUTE
+print(xr_wb.summary())
+display(operando_cell.get_dose(xr_wb).round(3))
+#-------------------------------------------------------------------------------------------------
+# VISUALIZE
+fig, axs = plt.subplots(1, 2, figsize=(13, 4))
+operando_cell.plot(ax=axs[0]); axs[0].set_xlim(3, 45)
+tab = operando_cell.table()
+labels = [f"{l}\n{m}" for l, m in zip(tab["layer"], tab["material"])]
+axs[1].barh(labels, tab["dose (MGy)"] / 1e3)
+axs[1].set_xscale("log")
+axs[1].set_xlabel(f"dose in {xr_wb.exposure:g} s (GGy)")
+axs[1].invert_yaxis()
+plt.tight_layout(); plt.show()
+
+r = niobate_particle.results[0]
+print(f"particle: {fmt_gy(r['dose_Gy_mu_en'])} in {xr_wb.exposure:g} s "
+      f"({fmt_gy(r['dose_rate_Gy_s_mu_en'])}/s); beam reaching the particle: "
+      f"{100 * electrolyte_binder.transmittedBeam.total_flux() / xr_wb.total_flux():.1f} % of the photons, "
+      f"<E> = {electrolyte_binder.transmittedBeam.mean_energy():.2f} keV")"""))
+
 cells.append(md(r"""## 6. Local vs. averaged dose
 
 The values above are averaged over the 200×300 nm² beam (peak of the Gaussian). The photo-electrons, with ranges of
