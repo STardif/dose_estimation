@@ -251,6 +251,82 @@ print(f"particle: {fmt_gy(r['dose_Gy_mu_en'])} in {xr_wb.exposure:g} s "
       f"{100 * electrolyte_binder.transmittedBeam.total_flux() / xr_wb.total_flux():.1f} % of the photons, "
       f"<E> = {electrolyte_binder.transmittedBeam.mean_energy():.2f} keV")"""))
 
+cells.append(md(r"""### 5f. Where does the absorbed energy go? Spread around the particle (orders of magnitude)
+
+The 0.3×0.3 µm² beam that crossed the window and the electrolyte layer of §5e hits the centre of the niobate particle,
+taken as a **sphere of 5 µm diameter in an infinite electrolyte**. The energy absorbed in the particle leaves the
+interaction points as (module `energy_spread.py`, needs `xraylib`):
+
+* **photo-electrons** (E − E_edge) and **Auger electrons** (≈ E_edge when no fluorescence is emitted): straight paths,
+  isotropic, Kanaya–Okayama range (≈1.6 µm in Nb14W3O44 and ≈5 µm in the electrolyte at 15 keV) with
+  Thomson–Whiddington slowing down;
+* **fluorescence** (Nb K 16.6 keV, ω = 0.75; W L 8.4–9.7 keV, ω ≈ 0.26): self-absorption in the particle, then
+  exponential absorption in the electrolyte (attenuation lengths of mm to cm), deposited fraction μen/μ.
+
+Simplifications: photoabsorption only (Compton/Rayleigh in the particle are a few % of μ), no cascades or Coster–Kronig,
+no electron back-scattering, straight electron paths (they overestimate the spread by a factor ~2), deposits averaged
+over spherical shells around the centre. In a real cell the fluorescence photons reach the window and the other
+components beyond ~0.1 mm. For comparison, the direct beam also crosses the electrolyte before and after the particle:
+its contribution, averaged over the same shells, is $P_\ell/(2\pi\rho r^2)$ with $P_\ell$ the power deposited per
+µm of path."""))
+cells.append(code(r"""from energy_spread import spread, shell_dose_rate, particle_dose_rate, summary_table
+
+xr_03 = bm32_beam("fitted", exposure=1.0, shape="rectangular", beam_width_um=0.3, beam_height_um=0.3)
+upstream = WBStacking([window, electrolyte_binder], incidence_deg=40)   # layers of §5e
+upstream.get_dose(xr_03)
+beam_at_particle = upstream.transmittedBeam
+
+niobate = WBMaterial("Nb14W3O44", 5.04, "Nb14W3O44")
+electrolyte = WBMaterial("C3H6O3", 1.15, "electrolyte")
+res = spread(beam_at_particle, niobate, electrolyte, diameter_um=5.0, beam_size_um=0.3, n_events=200_000)
+
+b = res["budget_W"]
+print(f"beam at the particle: {beam_at_particle.power_w()*1e6:.0f} uW; photoabsorbed in the particle: "
+      f"{res['absorbed_photo_W']*1e6:.0f} uW = photo-electrons {b['photo_electrons']*1e6:.0f} + Auger "
+      f"{b['auger']*1e6:.0f} + fluorescence {b['fluorescence']*1e6:.0f} + local {b['local']*1e6:.0f} uW")
+print(f"stays in the particle: {100*res['particle_W']/res['absorbed_photo_W']:.0f} %  "
+      f"(mean dose rate over the particle {fmt_gy(particle_dose_rate(res, niobate))}/s); "
+      f"electrolyte within 1 cm: {100*res['liquid_W']/res['absorbed_photo_W']:.0f} %; "
+      f"further away / scattered: {100*res['escaped_far_W']/res['absorbed_photo_W']:.0f} %")
+display(summary_table(res, niobate, electrolyte).round(3))
+
+# dose-rate profile
+ed, R = res["edges_um"], res["radius_um"]
+rc = np.sqrt(np.maximum(ed[:-1], 1e-3) * ed[1:])
+rho = np.where(res["inside"], niobate.density, electrolyte.density)
+vol = 4 / 3 * np.pi * (ed[1:] ** 3 - ed[:-1] ** 3) * 1e-12
+P_l = res["line_power_W_per_um"]                                       # W per um of path
+column = P_l / (electrolyte.density * (0.3e-4) ** 2 * 1e-4 * 1e-3)    # Gy/s inside the beam, in the electrolyte
+fig, axs = plt.subplots(1, 2, figsize=(13, 4.5))
+ax = axs[0]
+ax.loglog(rc, shell_dose_rate(res, niobate, electrolyte), "k", lw=2, label="total (from the particle)")
+for key, c in (("electrons", "C0"), ("fluorescence", "C1"), ("local", "C2")):
+    ax.loglog(rc, res["by_carrier_W"][key] / (rho * vol * 1e-3), c, lw=1, label=key)
+ro = rc[rc > R]
+ax.loglog(ro, P_l / (2 * np.pi * electrolyte.density * 1e-15 * ro ** 2), "k--", lw=1,   # rho in kg/um3
+          label="direct beam in the electrolyte (shell average)")
+ax.axhline(column, color="grey", ls=":", label=f"direct beam, inside the beam column ({fmt_gy(column)}/s)")
+ax.axvspan(1e-2, R, color="0.9", zorder=0)
+ax.text(0.03, 1e11, "particle", fontsize=9)
+ax.set(xlabel="distance from the particle centre (µm)", ylabel="mean dose rate in the shell (Gy/s)",
+       xlim=(1e-2, 1e4), ylim=(1e-3, 1e12))
+ax.legend(fontsize=7.5, loc="upper right")
+ax = axs[1]
+ax.semilogx(ed[1:], np.cumsum(res["deposited_W"]) / res["absorbed_photo_W"] * 100, "k")
+ax.axvline(R, color="grey", ls=":")
+ax.set(xlabel="distance from the particle centre (µm)", ylabel="cumulative deposited energy (% of absorbed)",
+       xlim=(1e-2, 1e4), ylim=(0, 100))
+plt.tight_layout(); plt.show()"""))
+
+cells.append(md(r"""**Reading.** About two thirds of the absorbed energy stays in the particle, carried a fraction of a µm to
+~2 µm from the beam by the electrons: the beam column (≈10¹⁰ Gy/s) is a hot spot in a particle that receives
+≈3×10⁸ Gy/s on average. About 10 % goes into the electrolyte through the electrons that escape: ≈10⁸ Gy/s at the
+interface, falling by two to three orders of magnitude over the first ~5 µm and vanishing beyond the electron range
+(~10–15 µm here, with straight paths). The fluorescence (~¼ of the absorbed energy) mostly leaves the particle and is
+spread over mm to cm at ≲10³ Gy/s beyond 20 µm and ≲1 Gy/s beyond 0.1 mm. Averaged over shells, the direct beam
+crossing the electrolyte gives less than the particle's electrons within ~5 µm of the surface but dominates beyond, and
+inside its 0.3 µm column it reaches ≈10⁹ Gy/s, about ten times the dose rate at the particle surface."""))
+
 cells.append(md(r"""## 6. Local vs. averaged dose
 
 The values above are averaged over the 200×300 nm² beam (peak of the Gaussian). The photo-electrons, with ranges of

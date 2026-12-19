@@ -15,4 +15,6 @@ Inclined samples (40 deg on LaueMAX), thick-sample depth profiles and map-averag
 
 BM32 spectra are in `data/` (200 mA, S3 0.2 x 0.2 mm): `fitted` = flux calibrated on a Ge pattern with the
 EIGER2 (lauequant), `nominal` = pyXRT model; regenerate them with `scripts/make_bm32_spectra.py` (needs pyXRT).
-The notebook is built by `scripts/build_white_beam_notebook.py` and needs only numpy, scipy, pandas, matplotlib.
+The notebook is built by `scripts/build_white_beam_notebook.py` and needs numpy, scipy, pandas, matplotlib; section 5f
+(spread of the absorbed energy around a particle, `energy_spread.py`: electrons and fluorescence, orders of magnitude)
+also needs xraylib.
